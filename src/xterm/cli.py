@@ -43,7 +43,7 @@ def create_parser() -> argparse.ArgumentParser:
         epilog="""
 Examples:
   xterm                        Launch interactive mode
-  xterm login --manual         Log in via browser
+  xterm login                  Log in via browser (auto-detects when done)
   xterm timeline home          View your home timeline
   xterm timeline user elonmusk View a user's timeline
   xterm tweet "Hello world!"   Post a new tweet
@@ -67,10 +67,7 @@ For more information, visit: https://github.com/example/xterm
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     # Login command
-    login_parser = subparsers.add_parser("login", help="Log in to X.com")
-    login_parser.add_argument("--manual", action="store_true", help="Open browser for manual login")
-    login_parser.add_argument("--username", "-u", help="Your X.com username or email")
-    login_parser.add_argument("--password", "-p", help="Your X.com password")
+    login_parser = subparsers.add_parser("login", help="Log in to X.com (opens browser)")
 
     # Logout command
     subparsers.add_parser("logout", help="Log out and clear saved session")
@@ -105,6 +102,8 @@ For more information, visit: https://github.com/example/xterm
     # Tweet command
     tweet_parser = subparsers.add_parser("tweet", help="Post a new tweet")
     tweet_parser.add_argument("text", nargs="?", help="Tweet text (opens editor if not provided)")
+    tweet_parser.add_argument("--image", "-i", action="append", dest="images", metavar="PATH",
+                              help="Image to attach (can use multiple times, max 4)")
     tweet_parser.add_argument("--editor", "-e", action="store_true", help="Open editor for composing")
 
     # Reply command

@@ -6,7 +6,6 @@ timeline, tweet, like, search, etc.). Each handler takes parsed arguments and
 returns an exit code.
 """
 
-import getpass
 import os
 import sys
 from argparse import Namespace
@@ -92,37 +91,17 @@ def handle_login(args: Namespace) -> int:
     client = BrowserXClient(headless=False)
 
     try:
-        if args.manual:
-            # Manual login - open browser and let user log in
-            display.show_info("Opening browser for manual login...")
-            if client.login_manual():
-                display.show_success("Login successful! Session saved.")
-                return 0
-            else:
-                display.show_error("Login failed")
-                return 1
+        # Always use manual/interactive login (opens browser, auto-detects when logged in)
+        display.show_info("Opening browser for login...")
+        if client.login_manual():
+            display.show_success("Login successful! Session saved.")
+            return 0
         else:
-            # Automatic login with credentials
-            username = args.username
-            password = args.password
-
-            if not username:
-                username = input("Username or email: ")
-            if not password:
-                password = getpass.getpass("Password: ")
-
-            display.show_info("Logging in...")
-            if client.login(username, password):
-                display.show_success("Login successful! Session saved.")
-                return 0
-            else:
-                display.show_error("Login failed")
-                return 1
+            display.show_error("Login failed")
+            return 1
 
     except Exception as e:
         display.show_error(str(e))
-        if "verification" in str(e).lower() or "unusual" in str(e).lower():
-            display.show_info("Try: xterm login --manual")
         return 1
     finally:
         client.close()
@@ -269,10 +248,16 @@ def handle_tweet(args: Namespace) -> int:
             display.show_error("Tweet text is required")
             return 1
 
+    # Get images if provided
+    images = getattr(args, 'images', None)
+
     try:
         client = get_browser_client()
-        display.show_info("Posting tweet...")
-        tweet = client.post_tweet(text)
+        if images:
+            display.show_info(f"Posting tweet with {len(images)} image(s)...")
+        else:
+            display.show_info("Posting tweet...")
+        tweet = client.post_tweet(text, image_paths=images)
         display.show_tweet_posted(tweet)
         return 0
     except Exception as e:

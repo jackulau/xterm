@@ -40,12 +40,14 @@ That's it! The installer will:
 ## Quick Start
 
 ```bash
-# Step 1: Log in (opens browser window - only needed once)
-xterm login --manual
+# Step 1: Log in (opens browser - only needed once)
+xterm login
 
 # Step 2: Launch interactive mode
 xterm
 ```
+
+The login automatically detects when you've signed in and closes the browser.
 
 Use arrow keys to navigate, press Enter for actions menu.
 
@@ -88,8 +90,8 @@ Run `xterm` with no arguments:
 ## CLI Commands
 
 ```bash
-# Login (first time only)
-xterm login --manual
+# Login (first time only - auto-detects when done)
+xterm login
 
 # View timelines
 xterm timeline home
@@ -97,6 +99,10 @@ xterm timeline user elonmusk
 
 # Post a tweet
 xterm tweet "Hello from X Terminal!"
+
+# Post a tweet with images (up to 4)
+xterm tweet "Check this out!" -i photo.jpg
+xterm tweet "Multiple pics" -i img1.png -i img2.jpg
 
 # Interact with tweets
 xterm like <tweet_id_or_url>
@@ -141,19 +147,19 @@ X Terminal uses browser automation (Playwright) to interact with X.com:
 
 ### "Not logged in" error
 ```bash
-xterm login --manual
+xterm login
 ```
 
 ### Session expired
 ```bash
 xterm logout
-xterm login --manual
+xterm login
 ```
 
 ### X.com security check
-Use manual login to complete any verification:
+Login will wait for you to complete any verification:
 ```bash
-xterm login --manual
+xterm login
 ```
 
 ## Requirements

@@ -182,7 +182,7 @@ class BrowserXClient(XClient):
             raise Exception(f"Login error: {e}")
 
     def login_manual(self) -> bool:
-        """Open browser for manual login."""
+        """Open browser for manual login. Auto-detects when login is complete."""
         # Use non-headless mode for manual login
         old_headless = self.headless
         self.headless = False
@@ -192,23 +192,49 @@ class BrowserXClient(XClient):
             self._page.goto("https://x.com/login", wait_until="networkidle")
 
             print("\n" + "=" * 60)
-            print("Manual Login Mode")
+            print("Login Mode")
             print("=" * 60)
             print("\nA browser window has opened. Please:")
             print("1. Log in to your X.com account")
             print("2. Complete any 2FA or verification if prompted")
-            print("3. Wait until you see your home timeline")
-            print("\nPress ENTER here when you're logged in...")
-            input()
+            print("\nWaiting for login to complete...")
 
-            # Verify we're logged in by checking the URL
-            current_url = self._page.url
-            if "home" in current_url or "x.com" in current_url:
-                self._save_session()
-                print("Session saved! You can now use xterm without logging in again.")
-                return True
-            else:
-                raise Exception("Could not verify login. Please try again.")
+            # Poll until we detect successful login (redirected to home or timeline)
+            max_wait_seconds = 300  # 5 minutes max
+            poll_interval = 1  # Check every second
+            waited = 0
+
+            while waited < max_wait_seconds:
+                time.sleep(poll_interval)
+                waited += poll_interval
+
+                current_url = self._page.url
+
+                # Check if we've reached the home timeline or main feed
+                if "/home" in current_url:
+                    # Double-check by looking for timeline elements
+                    try:
+                        timeline = self._page.locator('[data-testid="primaryColumn"]')
+                        if timeline.is_visible():
+                            self._save_session()
+                            print("\nLogin detected! Session saved.")
+                            return True
+                    except Exception:
+                        pass
+
+                # Also check if we're on the main x.com page with logged-in state
+                if current_url == "https://x.com/" or current_url == "https://x.com":
+                    try:
+                        # Check for compose tweet button (only visible when logged in)
+                        compose_btn = self._page.locator('[data-testid="SideNav_NewTweet_Button"]')
+                        if compose_btn.is_visible():
+                            self._save_session()
+                            print("\nLogin detected! Session saved.")
+                            return True
+                    except Exception:
+                        pass
+
+            raise Exception("Login timed out. Please try again.")
 
         finally:
             self.headless = old_headless
@@ -512,12 +538,21 @@ class BrowserXClient(XClient):
 
         return self._scroll_and_collect_tweets(20)
 
-    def post_tweet(self, text: str) -> Tweet:
-        """Post a new tweet."""
+    def post_tweet(self, text: str, image_paths: Optional[List[str]] = None) -> Tweet:
+        """Post a new tweet with optional images.
+
+        Args:
+            text: The tweet text
+            image_paths: Optional list of image file paths to attach (max 4)
+        """
         self._ensure_browser()
 
         if not self.is_logged_in():
             raise Exception("Not logged in. Use 'xterm login' first.")
+
+        # Validate images if provided
+        if image_paths:
+            image_paths = self._validate_images(image_paths)
 
         self._page.goto("https://x.com/compose/tweet", wait_until="networkidle")
         time.sleep(2)
@@ -528,6 +563,10 @@ class BrowserXClient(XClient):
         compose_box.fill(text)
 
         time.sleep(1)
+
+        # Upload images if provided
+        if image_paths:
+            self._upload_images(image_paths)
 
         # Click post button
         post_button = self._page.locator('[data-testid="tweetButton"]')
@@ -541,7 +580,89 @@ class BrowserXClient(XClient):
             text=text,
             author=self._user or User(id="me", username="me", name="Me"),
             created_at=datetime.now(),
+            media_urls=image_paths or [],
         )
+
+    def _validate_images(self, image_paths: List[str]) -> List[str]:
+        """Validate image files before upload.
+
+        Args:
+            image_paths: List of image file paths
+
+        Returns:
+            List of validated absolute paths
+
+        Raises:
+            Exception: If validation fails
+        """
+        if len(image_paths) > 4:
+            raise Exception("Maximum 4 images allowed per tweet")
+
+        validated = []
+        allowed_extensions = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+
+        for path in image_paths:
+            # Convert to Path object for easier handling
+            img_path = Path(path).expanduser().resolve()
+
+            # Check if file exists
+            if not img_path.exists():
+                raise Exception(f"Image not found: {path}")
+
+            # Check if it's a file (not a directory)
+            if not img_path.is_file():
+                raise Exception(f"Not a file: {path}")
+
+            # Check if we have read permission
+            if not os.access(img_path, os.R_OK):
+                raise Exception(f"Cannot read image (permission denied): {path}")
+
+            # Check file extension
+            ext = img_path.suffix.lower()
+            if ext not in allowed_extensions:
+                raise Exception(
+                    f"Unsupported image format '{ext}': {path}\n"
+                    f"Supported formats: {', '.join(allowed_extensions)}"
+                )
+
+            # Check file size (X.com limit is ~5MB for images, 15MB for GIFs)
+            max_size = 15 * 1024 * 1024 if ext == '.gif' else 5 * 1024 * 1024
+            file_size = img_path.stat().st_size
+            if file_size > max_size:
+                max_mb = max_size / (1024 * 1024)
+                raise Exception(f"Image too large (max {max_mb:.0f}MB): {path}")
+
+            if file_size == 0:
+                raise Exception(f"Image file is empty: {path}")
+
+            validated.append(str(img_path))
+
+        return validated
+
+    def _upload_images(self, image_paths: List[str]) -> None:
+        """Upload images to the tweet compose box.
+
+        Args:
+            image_paths: List of validated image file paths
+        """
+        # Find the file input element (hidden input for media upload)
+        # X.com uses an input[type="file"] that accepts multiple files
+        file_input = self._page.locator('input[data-testid="fileInput"]')
+
+        # Upload all images at once
+        file_input.set_input_files(image_paths)
+
+        # Wait for images to upload and show previews
+        time.sleep(2)
+
+        # Verify images were attached by checking for image previews
+        for i in range(len(image_paths)):
+            try:
+                # Wait for each image preview to appear
+                preview = self._page.locator(f'[data-testid="attachments"] img').nth(i)
+                preview.wait_for(state="visible", timeout=10000)
+            except Exception:
+                raise Exception(f"Failed to upload image {i + 1}. Please try again.")
 
     def reply_to_tweet(self, tweet_id: str, text: str) -> Tweet:
         """Reply to a tweet."""

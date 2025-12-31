@@ -110,8 +110,8 @@ class XClient(ABC):
         pass
 
     @abstractmethod
-    def post_tweet(self, text: str) -> Tweet:
-        """Post a new tweet."""
+    def post_tweet(self, text: str, image_paths: Optional[List[str]] = None) -> Tweet:
+        """Post a new tweet with optional images."""
         pass
 
     @abstractmethod
@@ -272,8 +272,8 @@ class MockXClient(XClient):
         """Get a tweet thread."""
         return self._generate_mock_tweets(5)
 
-    def post_tweet(self, text: str) -> Tweet:
-        """Post a new tweet."""
+    def post_tweet(self, text: str, image_paths: Optional[List[str]] = None) -> Tweet:
+        """Post a new tweet with optional images."""
         return Tweet(
             id=str(int(time.time() * 1000)),
             text=text,
@@ -283,11 +283,12 @@ class MockXClient(XClient):
             repost_count=0,
             reply_count=0,
             quote_count=0,
+            media_urls=image_paths or [],
         )
 
     def reply_to_tweet(self, tweet_id: str, text: str) -> Tweet:
         """Reply to a tweet."""
-        tweet = self.post_tweet(text)
+        tweet = self.post_tweet(text, None)
         tweet.is_reply = True
         tweet.reply_to_id = tweet_id
         return tweet
@@ -514,8 +515,18 @@ class RealXClient(XClient):
 
         return tweets
 
-    def post_tweet(self, text: str) -> Tweet:
-        """Post a new tweet."""
+    def post_tweet(self, text: str, image_paths: Optional[List[str]] = None) -> Tweet:
+        """Post a new tweet with optional images.
+
+        Note: Image upload via API requires media upload endpoints which are not
+        yet implemented. Use the browser client for image uploads.
+        """
+        if image_paths:
+            raise NotImplementedError(
+                "Image upload via API is not yet implemented. "
+                "Use the browser client instead."
+            )
+
         data = self._make_request("post", "tweets", json={"text": text})
 
         tweet_id = data.get("data", {}).get("id", "")
